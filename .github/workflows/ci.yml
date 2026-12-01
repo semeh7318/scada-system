@@ -60,7 +60,7 @@ jobs:
         run: |
           if [ -z "$DOCKERHUB_TOKEN" ]; then
             echo "::error::DOCKERHUB_TOKEN is missing."
-            exit 
+            exit 0
           fi
 
           echo "Docker Hub token is available."
@@ -108,7 +108,7 @@ jobs:
             sleep 2
           done
 
-          echo "Docker container test successful!"
+          echo "Docker container test completed!"
 
           docker stop scada-system
           docker rm scada-system
@@ -117,5 +117,3 @@ jobs:
       - name: Push Docker image
         if: github.event_name == 'push'
         run: docker push $DOCKER_IMAGE_NAME
-
-         
