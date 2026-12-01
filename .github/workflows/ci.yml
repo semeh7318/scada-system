@@ -72,3 +72,5 @@ jobs:
 
           docker stop scada-system
           docker rm scada-system
+
+          
