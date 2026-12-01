@@ -77,20 +77,24 @@ jobs:
       - name: Build Docker image
         run: docker build -t $DOCKER_IMAGE_NAME .
 
-      # 9. Test Docker container
+      # 9. Test Docker container securely
       - name: Test Docker image locally
+        env:
+          SCADA_TEST_USERNAME: ${{ secrets.SCADA_TEST_USERNAME }}
+          SCADA_TEST_PASSWORD: ${{ secrets.SCADA_TEST_PASSWORD }}
         run: |
           docker run -d --name scada-system \
             -p 8080:8080 \
-            -e SPRING_SECURITY_USER_NAME=admin \
-            -e SPRING_SECURITY_USER_PASSWORD=admin123 \
+            -e SPRING_SECURITY_USER_NAME="$SCADA_TEST_USERNAME" \
+            -e SPRING_SECURITY_USER_PASSWORD="$SCADA_TEST_PASSWORD" \
             $DOCKER_IMAGE_NAME
 
           echo "Waiting for Spring Boot application..."
 
           for i in {1..30}; do
 
-            if curl -fsS -u admin:admin123 \
+            if curl -fsS \
+              -u "$SCADA_TEST_USERNAME:$SCADA_TEST_PASSWORD" \
               http://localhost:8080/ > /dev/null; then
 
               echo "Application is UP!"
@@ -113,7 +117,7 @@ jobs:
           docker stop scada-system
           docker rm scada-system
 
-      # 10. Push Docker image sur Docker Hub
+      # 10. Push Docker image to Docker Hub
       - name: Push Docker image
         if: github.event_name == 'push'
         run: docker push $DOCKER_IMAGE_NAME
