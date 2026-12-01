@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  security-events: write
 
 jobs:
   build-and-deploy:
@@ -41,16 +42,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # 4. Upload Gitleaks report
-      - name: Upload Gitleaks report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gitleaks-report
-          path: results.sarif
-          if-no-files-found: ignore
-
-      # 5. Maven Build + SonarCloud SAST
+      # 4. Maven Build + SonarQube Cloud SAST
       - name: Build and SonarCloud Scan
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -63,7 +55,7 @@ jobs:
           fi
 
           if [ -z "$SONAR_ORGANIZATION" ] || [ -z "$SONAR_PROJECT_KEY" ]; then
-            echo "::error::SonarCloud organization or project key is missing"
+            echo "::error::SonarCloud configuration is missing"
             exit 1
           fi
 
@@ -75,32 +67,11 @@ jobs:
             -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
             -Dsonar.scanner.skipJreProvisioning=true
 
-      # 6. Verify Docker Hub token
-      - name: Verify Docker Hub token
-        if: github.event_name == 'push'
-        env:
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          if [ -z "$DOCKERHUB_TOKEN" ]; then
-            echo "::error::DOCKERHUB_TOKEN is missing"
-            exit 1
-          fi
-
-          echo "Docker Hub token is available"
-
-      # 7. Login to Docker Hub
-      - name: Login to Docker Hub
-        if: github.event_name == 'push'
-        uses: docker/login-action@v3
-        with:
-          username: missaoui7
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      # 8. Build Docker image
+      # 5. Build Docker image
       - name: Build Docker image
-        run: docker build -t $DOCKER_IMAGE_NAME .
+        run: docker build -t "$DOCKER_IMAGE_NAME" .
 
-      # 9. Verify SCADA test credentials
+      # 6. Verify SCADA test credentials
       - name: Verify SCADA test credentials
         env:
           SCADA_TEST_USERNAME: ${{ secrets.SCADA_TEST_USERNAME }}
@@ -113,7 +84,7 @@ jobs:
 
           echo "SCADA test credentials are configured"
 
-      # 10. Start SCADA Docker container
+      # 7. Start SCADA application
       - name: Start SCADA application
         env:
           SCADA_TEST_USERNAME: ${{ secrets.SCADA_TEST_USERNAME }}
@@ -124,9 +95,9 @@ jobs:
             -p 8080:8080 \
             -e SPRING_SECURITY_USER_NAME="$SCADA_TEST_USERNAME" \
             -e SPRING_SECURITY_USER_PASSWORD="$SCADA_TEST_PASSWORD" \
-            $DOCKER_IMAGE_NAME
+            "$DOCKER_IMAGE_NAME"
 
-      # 11. Wait for SCADA application
+      # 8. Wait for SCADA application
       - name: Wait for SCADA application
         env:
           SCADA_TEST_USERNAME: ${{ secrets.SCADA_TEST_USERNAME }}
@@ -150,7 +121,7 @@ jobs:
           docker logs scada-system
           exit 1
 
-      # 12. OWASP ZAP - DAST Security Scan
+      # 9. OWASP ZAP - DAST Security Scan
       - name: OWASP ZAP Baseline Security Scan
         uses: zaproxy/action-baseline@v0.15.0
         with:
@@ -161,13 +132,33 @@ jobs:
           allow_issue_writing: false
           artifact_name: 'zap-security-report'
 
-      # 13. Stop and remove SCADA container
+      # 10. Stop and remove SCADA container
       - name: Stop and remove SCADA container
         if: always()
-        run: |
-          docker rm -f scada-system || true
+        run: docker rm -f scada-system || true
 
-      # 14. Push Docker image to Docker Hub
+      # 11. Verify Docker Hub token
+      - name: Verify Docker Hub token
+        if: github.event_name == 'push'
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::error::DOCKERHUB_TOKEN is missing"
+            exit 1
+          fi
+
+          echo "Docker Hub token is available"
+
+      # 12. Login to Docker Hub
+      - name: Login to Docker Hub
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          username: missaoui7
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # 13. Push Docker image
       - name: Push Docker image
         if: github.event_name == 'push'
-        run: docker push $DOCKER_IMAGE_NAME
+        run: docker push "$DOCKER_IMAGE_NAME"
