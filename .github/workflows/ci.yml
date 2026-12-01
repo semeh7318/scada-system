@@ -60,7 +60,7 @@ jobs:
         run: |
           if [ -z "$DOCKERHUB_TOKEN" ]; then
             echo "::error::DOCKERHUB_TOKEN is missing."
-            exit 0
+            exit 1
           fi
 
           echo "Docker Hub token is available."
@@ -86,22 +86,34 @@ jobs:
             -e SPRING_SECURITY_USER_PASSWORD=admin123 \
             $DOCKER_IMAGE_NAME
 
-          sleep 15
+          echo "Waiting for Spring Boot application..."
 
-          if ! curl -f http://localhost:8080; then
-            echo "Container test failed!"
-            docker logs scada-system
-            exit 0
-          fi
+          for i in {1..30}; do
+
+            if curl -fsS -u admin:admin123 \
+              http://localhost:8080/ > /dev/null; then
+
+              echo "Application is UP!"
+              break
+
+            fi
+
+            if [ "$i" -eq 30 ]; then
+              echo "Application health test failed!"
+              docker logs scada-system
+              docker rm -f scada-system
+              exit 1
+            fi
+
+            sleep 2
+          done
 
           echo "Docker container test successful!"
 
           docker stop scada-system
           docker rm scada-system
 
-      # 10. Push Docker image
-      - name: Push Docker image to Docker Hub
+      # 10. Push Docker image to Docker Hub
+      - name: Push Docker image
         if: github.event_name == 'push'
-        run: docker push $DOCKER_IMAGE_NAME 
-
-      
+        run: docker push $DOCKER_IMAGE_NAME
