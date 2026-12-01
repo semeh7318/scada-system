@@ -1,66 +1,48 @@
 
-name: CI/CD - SCADASEC
+name: SCADASEC CI/CD Pipeline
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
 
 permissions:
   contents: read
-  security-events: write
 
 jobs:
-  build-and-deploy:
+  security-and-deployment:
     runs-on: ubuntu-latest
 
     env:
       DOCKER_IMAGE_NAME: missaoui7/scadasystem:latest
 
     steps:
-
-      # 1. Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # 2. Setup Java 21
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          java-version: '21'
           distribution: temurin
+          java-version: '21'
           cache: maven
 
-      # 3. Gitleaks - Secret Detection
-      - name: Run Gitleaks scan
+      - name: Gitleaks Secret Scan
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # 4. SonarQube Cloud - SAST
       - name: Build and SonarQube Cloud Scan
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_ORGANIZATION: ${{ secrets.SONAR_ORGANIZATION }}
           SONAR_PROJECT_KEY: ${{ secrets.SONAR_PROJECT_KEY }}
         run: |
-          if [ -z "$SONAR_TOKEN" ]; then
-            echo "::error::SONAR_TOKEN is missing"
-            exit 1
-          fi
-
-          if [ -z "$SONAR_ORGANIZATION" ]; then
-            echo "::error::SONAR_ORGANIZATION is missing"
-            exit 1
-          fi
-
-          if [ -z "$SONAR_PROJECT_KEY" ]; then
-            echo "::error::SONAR_PROJECT_KEY is missing"
+          if [ -z "$SONAR_TOKEN" ] || [ -z "$SONAR_ORGANIZATION" ] || [ -z "$SONAR_PROJECT_KEY" ]; then
+            echo "::error::Missing SonarQube Cloud GitHub Secrets"
             exit 1
           fi
 
@@ -72,29 +54,19 @@ jobs:
             -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
             -Dsonar.scanner.skipJreProvisioning=true
 
-      # 5. Build Docker image
-      - name: Build Docker image
+      - name: Build Docker Image
         run: docker build -t "$DOCKER_IMAGE_NAME" .
 
-      # 6. Verify SCADA test credentials
-      - name: Verify SCADA test credentials
+      - name: Run SCADA Application
         env:
           SCADA_TEST_USERNAME: ${{ secrets.SCADA_TEST_USERNAME }}
           SCADA_TEST_PASSWORD: ${{ secrets.SCADA_TEST_PASSWORD }}
         run: |
           if [ -z "$SCADA_TEST_USERNAME" ] || [ -z "$SCADA_TEST_PASSWORD" ]; then
-            echo "::error::SCADA test credentials are missing"
+            echo "::error::Missing SCADA test credentials"
             exit 1
           fi
 
-          echo "SCADA test credentials are configured"
-
-      # 7. Start SCADA application
-      - name: Start SCADA application
-        env:
-          SCADA_TEST_USERNAME: ${{ secrets.SCADA_TEST_USERNAME }}
-          SCADA_TEST_PASSWORD: ${{ secrets.SCADA_TEST_PASSWORD }}
-        run: |
           docker run -d \
             --name scada-system \
             -p 8080:8080 \
@@ -102,30 +74,25 @@ jobs:
             -e SPRING_SECURITY_USER_PASSWORD="$SCADA_TEST_PASSWORD" \
             "$DOCKER_IMAGE_NAME"
 
-      # 8. Wait for SCADA application
-      - name: Wait for SCADA application
+      - name: Wait for SCADA Application
         env:
           SCADA_TEST_USERNAME: ${{ secrets.SCADA_TEST_USERNAME }}
           SCADA_TEST_PASSWORD: ${{ secrets.SCADA_TEST_PASSWORD }}
         run: |
-          echo "Waiting for SCADA application..."
-
-          for i in {1..60}; do
-            if curl -fsS \
-              -u "$SCADA_TEST_USERNAME:$SCADA_TEST_PASSWORD" \
+          for i in {1..30}; do
+            if curl -fsS -u "$SCADA_TEST_USERNAME:$SCADA_TEST_PASSWORD" \
               http://localhost:8080/ > /dev/null; then
-              echo "SCADA application is UP!"
+              echo "SCADA application is ready"
               exit 0
             fi
-
-            sleep 2
+            echo "Waiting for SCADA application..."
+            sleep 10
           done
 
           echo "::error::SCADA application failed to start"
           docker logs scada-system
           exit 1
 
-      # 9. OWASP ZAP - DAST Security Scan
       - name: OWASP ZAP Baseline Security Scan
         uses: zaproxy/action-baseline@v0.15.0
         with:
@@ -136,25 +103,10 @@ jobs:
           allow_issue_writing: false
           artifact_name: 'zap-security-report'
 
-      # 10. Stop and remove SCADA container
-      - name: Stop and remove SCADA container
+      - name: Stop and Remove SCADA Container
         if: always()
         run: docker rm -f scada-system || true
 
-      # 11. Verify Docker Hub token
-      - name: Verify Docker Hub token
-        if: github.event_name == 'push'
-        env:
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          if [ -z "$DOCKERHUB_TOKEN" ]; then
-            echo "::error::DOCKERHUB_TOKEN is missing"
-            exit 1
-          fi
-
-          echo "Docker Hub token is available"
-
-      # 12. Login to Docker Hub
       - name: Login to Docker Hub
         if: github.event_name == 'push'
         uses: docker/login-action@v3
@@ -162,7 +114,6 @@ jobs:
           username: missaoui7
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # 13. Push Docker image
-      - name: Push Docker image
+      - name: Push Docker Image
         if: github.event_name == 'push'
         run: docker push "$DOCKER_IMAGE_NAME"
