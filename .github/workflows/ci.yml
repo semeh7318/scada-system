@@ -47,8 +47,21 @@ jobs:
       - name: Build Java project with Maven
         run: mvn -B clean package
 
-      # Login to Docker Hub
+      # Verify Docker Hub token
+      - name: Verify Docker Hub token
+        shell: bash
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::error::DOCKERHUB_TOKEN is missing or unavailable"
+            exit 1
+          fi
+          echo "Docker Hub token is available."
+
+      # Login to Docker Hub (push events only)
       - name: Login to Docker Hub
+        if: github.event_name == 'push'
         uses: docker/login-action@v3
         with:
           username: missaoui7
