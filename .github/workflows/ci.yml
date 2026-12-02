@@ -102,6 +102,8 @@ jobs:
           exit 1
 
       # 8. OWASP ZAP
+            # 8. OWASP ZAP
+
       - name: OWASP ZAP Baseline Security Scan
         uses: zaproxy/action-baseline@v0.15.0
         with:

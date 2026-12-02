@@ -1,0 +1,61 @@
+{
+  "annotations": {"list": []},
+  "editable": true,
+  "graphTooltip": 1,
+  "panels": [
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0},
+      "id": 1,
+      "options": {"colorMode": "value", "graphMode": "none", "justifyMode": "auto", "textMode": "auto"},
+      "targets": [{"expr": "up{job=\"scadasec\"}", "refId": "A"}],
+      "title": "Application availability",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "percent"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4},
+      "id": 2,
+      "targets": [{"expr": "100 * sum(rate(container_cpu_usage_seconds_total{name=~\".+\"}[5m])) by (name)", "legendFormat": "{{name}}", "refId": "A"}],
+      "title": "Container CPU usage",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "bytes"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4},
+      "id": 3,
+      "targets": [{"expr": "container_memory_usage_bytes{name=~\".+\"}", "legendFormat": "{{name}}", "refId": "A"}],
+      "title": "Container memory usage",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "bytes"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 12},
+      "id": 4,
+      "targets": [
+        {"expr": "sum(rate(container_network_receive_bytes_total{name=~\".+\"}[5m])) by (name)", "legendFormat": "{{name}} receive", "refId": "A"},
+        {"expr": "sum(rate(container_network_transmit_bytes_total{name=~\".+\"}[5m])) by (name)", "legendFormat": "{{name}} transmit", "refId": "B"}
+      ],
+      "title": "Container network traffic",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "bytes"}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 12},
+      "id": 5,
+      "targets": [{"expr": "jvm_memory_used_bytes{area=\"heap\",job=\"scadasec\"}", "legendFormat": "{{id}}", "refId": "A"}],
+      "title": "SCADA application JVM heap",
+      "type": "timeseries"
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["scada", "prometheus"],
+  "title": "SCADA System Overview",
+  "uid": "scada-overview",
+  "version": 1
+}
