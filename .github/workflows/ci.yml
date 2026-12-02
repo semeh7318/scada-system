@@ -69,7 +69,7 @@ jobs:
           image-ref: ${{ env.DOCKER_IMAGE_NAME }}
           format: 'table'
           exit-code: '0'
-          ignore-unfixed: true
+          ignore-unfixed: false
           vuln-type: 'os,library'
           severity: 'CRITICAL,HIGH'
 
