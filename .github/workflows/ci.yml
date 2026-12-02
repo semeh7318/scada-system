@@ -62,7 +62,18 @@ jobs:
       - name: Build Docker Image
         run: docker build -t "$DOCKER_IMAGE_NAME" .
 
-      # 6. Run SCADA Application
+      # 6. Trivy Docker Image Vulnerability Scan
+      - name: Trivy Security Scan
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: ${{ env.DOCKER_IMAGE_NAME }}
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+
+      # 7. Run SCADA Application
       - name: Run SCADA Application
         env:
           SCADA_TEST_USERNAME: ${{ secrets.SCADA_TEST_USERNAME }}
@@ -80,7 +91,7 @@ jobs:
             -e SPRING_SECURITY_USER_PASSWORD="$SCADA_TEST_PASSWORD" \
             "$DOCKER_IMAGE_NAME"
 
-      # 7. Wait for Application
+      # 8. Wait for Application
       - name: Wait for SCADA Application
         env:
           SCADA_TEST_USERNAME: ${{ secrets.SCADA_TEST_USERNAME }}
@@ -101,9 +112,7 @@ jobs:
           docker logs scada-system
           exit 1
 
-      # 8. OWASP ZAP
-            # 8. OWASP ZAP
-
+      # 9. OWASP ZAP
       - name: OWASP ZAP Baseline Security Scan
         uses: zaproxy/action-baseline@v0.15.0
         with:
@@ -114,12 +123,12 @@ jobs:
           allow_issue_writing: false
           artifact_name: 'zap-security-report'
 
-      # 9. Cleanup
+      # 10. Cleanup
       - name: Stop and Remove SCADA Container
         if: always()
         run: docker rm -f scada-system || true
 
-      # 10. Docker Hub Login
+      # 11. Docker Hub Login
       - name: Login to Docker Hub
         if: github.event_name == 'push'
         uses: docker/login-action@v3
@@ -127,7 +136,7 @@ jobs:
           username: missaoui7
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # 11. Push Image
+      # 12. Push Image
       - name: Push Docker Image
         if: github.event_name == 'push'
         run: docker push "$DOCKER_IMAGE_NAME"
